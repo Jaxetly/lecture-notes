@@ -103,4 +103,40 @@ WHERE QueryText LIKE '%vvot05-queue%' AND QueryText NOT LIKE '%query_metrics%'
 ORDER BY IntervalEnd DESC LIMIT 10;
 ```
 
-Для полного удаления развёртывания потребуется остановить таймер и приём запросов, дождаться завершения вызовов и очистить созданные для приложения бакет и реестр. Сохраните нужные PDF до удаления ресурсов. Не удаляйте локальное состояние Terraform до завершения `terraform -chdir=terraform destroy`.
+## Удаление ресурсов
+
+Сохраните нужные PDF и дождитесь завершения задач. Используйте тот же каталог `terraform`, состояние и значения переменных, что и при развёртывании. Если открыли новый терминал, снова задайте `TF_VAR_cloud_id`, `TF_VAR_folder_id` и `TF_VAR_prefix`. Перед подтверждением каждой команды проверьте список ресурсов.
+
+Сначала остановите приём запросов и обработку. Здесь используется адресный план, чтобы остановить оба контейнера вместе с зависящими от них шлюзом и таймером до очистки хранилищ.
+
+```bash
+set +x
+YC_TOKEN=$(yc iam create-token)
+export YC_TOKEN
+bucket=$(terraform -chdir=terraform output -raw bucket_name)
+registry=$(terraform -chdir=terraform show -json | jq -er '
+  .values.root_module.resources[] | select(.address == "yandex_container_registry.notes") | .values.id')
+terraform -chdir=terraform destroy -target=yandex_serverless_container.app
+```
+
+Дождитесь остановки контейнеров. Проверьте содержимое [бакета](https://yandex.cloud/ru/docs/storage/operations/buckets/delete) и [реестра](https://yandex.cloud/ru/docs/container-registry/operations/registry/registry-delete). Файлы задач и образы созданы во время работы приложения и сборки. Terraform не управляет ими по отдельности.
+
+```bash
+yc storage s3api list-objects --bucket "$bucket"
+yc container image list --registry-id "$registry"
+```
+
+Удалите объекты и образы приложения по точным ключам и идентификаторам из списков. Для каждого файла и образа подставьте своё значение.
+
+```bash
+yc storage s3api delete-object --bucket "$bucket" --key '<ключ объекта>'
+yc container image delete --id '<идентификатор образа>'
+```
+
+Когда оба списка пусты, удалите остальные ресурсы, включая таблицы с историей. В конце `state list` должен вернуть пустой список.
+
+```bash
+terraform -chdir=terraform destroy
+terraform -chdir=terraform state list
+unset YC_TOKEN
+```
