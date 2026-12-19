@@ -29,6 +29,15 @@ resource "yandex_storage_bucket" "notes" {
   bucket    = "${var.prefix}-notes-${var.folder_id}"
   folder_id = var.folder_id
 
+  # Резервная очистка на случай прерывания обработки. PDF хранятся отдельно.
+  lifecycle_rule {
+    id      = "${var.prefix}-temporary"
+    enabled = true
+    filter { prefix = "tmp/" }
+    expiration { days = 1 }
+    abort_incomplete_multipart_upload_days = 1
+  }
+
   anonymous_access_flags {
     read        = false
     list        = false
