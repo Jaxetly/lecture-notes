@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{if .History}}Все задачи{{else}}Новый конспект{{end}} — Конспекты лекций</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/bootstrap.min.css">
+  <link rel="stylesheet" href="/static/montserrat.css">
+</head>
+<body>
+  <main class="container py-4 py-sm-5">
+    <div class="row justify-content-center">
+      <div class="col-lg-10 col-xl-9 col-xxl-8">
+        <h1 class="h3 fw-semibold mb-4">Конспекты лекций</h1>
+        <nav class="nav nav-tabs mb-4" aria-label="Страницы">
+          <a href="/" class="nav-link px-2 px-sm-3 {{if .History}}link-success{{else}}active{{end}}" {{if not .History}}aria-current="page"{{end}}>Новый конспект</a>
+          <a href="/jobs" class="nav-link px-2 px-sm-3 {{if .History}}active{{else}}link-success{{end}}" {{if .History}}aria-current="page"{{end}}>Все задачи</a>
+        </nav>
+        {{if .History}}{{template "history.html" .}}{{else}}{{template "form.html" .}}{{end}}
+      </div>
+    </div>
+  </main>
+</body>
+</html>

@@ -54,11 +54,20 @@ func run() error {
 		return err
 	}
 	handle := store.Health
-	if mode == "worker" {
-		c := lecture.Cloud{Folder: os.Getenv("FOLDER_ID"), Bucket: os.Getenv("BUCKET")}
-		if c.Folder == "" || c.Bucket == "" {
-			return errors.New("не заданы FOLDER_ID и BUCKET")
+	c := lecture.Cloud{Folder: os.Getenv("FOLDER_ID"), Bucket: os.Getenv("BUCKET")}
+	if c.Folder == "" || c.Bucket == "" {
+		return errors.New("не заданы FOLDER_ID и BUCKET")
+	}
+	site := website{store: store, download: func(ctx context.Context, key string) ([]byte, error) {
+		cloud := c
+		token, err := creds.Token(ctx)
+		if err != nil {
+			return nil, err
 		}
+		cloud.Token = token
+		return cloud.Get(ctx, key)
+	}}
+	if mode == "worker" {
 		handle = func(ctx context.Context) error {
 			cloud := c
 			token, err := creds.Token(ctx)
@@ -72,12 +81,12 @@ func run() error {
 	}
 	s := &http.Server{
 		Addr: ":" + os.Getenv("PORT"), ReadHeaderTimeout: 5 * time.Second,
-		Handler: routes(mode, handle),
+		Handler: routes(mode, handle, site),
 	}
 	return s.ListenAndServe()
 }
 
-func routes(mode string, handle func(context.Context) error) http.Handler {
+func routes(mode string, handle func(context.Context) error, site website) http.Handler {
 	mux := http.NewServeMux()
 	timeout := 10 * time.Second
 	if mode == "worker" {
@@ -103,14 +112,7 @@ func routes(mode string, handle func(context.Context) error) http.Handler {
 		mux.HandleFunc("POST /tick", check)
 	} else {
 		mux.HandleFunc("GET /healthz", check)
-		mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.Header().Set("Cache-Control", "no-store")
-			fmt.Fprint(w, `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Генератор конспектов лекций</title>
-<style>body{margin:0 auto;padding:15vh 6vw;max-width:40rem;font:1.125rem/1.5 system-ui;color:#162e40}h1{line-height:1.1;font-size:clamp(2rem,6vw,3rem)}a{color:#026859}</style>
-<main><h1>Генератор конспектов лекций</h1><p>Форма для отправки лекций ещё в разработке.</p><a href="/healthz">Проверить подключение к базе данных</a></main></html>`)
-		})
+		site.register(mux)
 	}
 	return mux
 }

@@ -21,7 +21,7 @@ var (
 	ErrFormat      = errors.New("по ссылке должен быть файл MP4")
 )
 
-func validLink(s string) bool {
+func ValidLink(s string) bool {
 	u, err := url.Parse(s)
 	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" || strings.Trim(u.Path, "/") == "" {
 		return false
@@ -102,7 +102,7 @@ type videoStream struct {
 }
 
 func openVideo(ctx context.Context, link string) (*videoStream, error) {
-	if !validLink(link) {
+	if !ValidLink(link) {
 		return nil, ErrLink
 	}
 	meta, err := diskGet(ctx, "https://cloud-api.yandex.net/v1/disk/public/resources?public_key="+url.QueryEscape(link))

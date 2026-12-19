@@ -15,12 +15,12 @@ import (
 
 func TestDiskLink(t *testing.T) {
 	for _, s := range []string{"https://disk.360.yandex.ru/i/abc", "https://disk.yandex.ru/d/1", "https://yadi.sk/i/q"} {
-		if !validLink(s) {
+		if !ValidLink(s) {
 			t.Errorf("valid link rejected: %s", s)
 		}
 	}
 	for _, s := range []string{"invalid-url", "https://example.net/video.mp4", "https://disk.yandex.ru.evil.example/d/1", "https://disk.yandex.ru@localhost/1", "https://disk.yandex.ru/"} {
-		if validLink(s) {
+		if ValidLink(s) {
 			t.Errorf("invalid link accepted: %s", s)
 		}
 	}

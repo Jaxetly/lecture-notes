@@ -19,6 +19,14 @@ check_http() {
 }
 
 check_http 'Главная страница' 200 "$site"
+check_http 'Стили Bootstrap' 200 "${site}static/bootstrap.min.css"
+check_http 'Стили Montserrat' 200 "${site}static/montserrat.css"
+for subset in cyrillic latin; do
+  check_http "Шрифт Montserrat ($subset)" 200 "${site}static/montserrat-$subset-wght-normal.woff2"
+done
+check_http 'Общий список задач' 200 "${site}jobs"
+check_http 'Пустая форма' 422 --data 'title=&url=' "${site}jobs"
+check_http 'Нет документа у неизвестной задачи' 404 "${site}jobs/00000000-0000-4000-8000-000000000000/pdf"
 curl -q -fsS --max-time 60 "${site}healthz" | jq -e '.status == "ok"' >/dev/null
 echo 'HTTPS и подключение к таблице задач работают'
 check_http 'Вызов обработчика через публичный шлюз' 404 -X POST "${site}tick"

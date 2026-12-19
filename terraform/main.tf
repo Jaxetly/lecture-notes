@@ -56,6 +56,36 @@ resource "yandex_storage_bucket_iam_binding" "worker" {
   members = ["serviceAccount:${yandex_iam_service_account.worker.id}"]
 }
 
+# Политика применяется после проверки IAM. Сохраняем существующие права
+# остальных субъектов, а для web оставляем только чтение готовых документов.
+resource "yandex_storage_bucket_policy" "notes" {
+  bucket = yandex_storage_bucket.notes.bucket
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect       = "Allow"
+        NotPrincipal = { CanonicalUser = yandex_iam_service_account.app["web"].id }
+        Action       = "s3:*"
+        Resource     = ["arn:aws:s3:::${yandex_storage_bucket.notes.bucket}", "arn:aws:s3:::${yandex_storage_bucket.notes.bucket}/*"]
+      },
+      {
+        Effect    = "Allow"
+        Principal = { CanonicalUser = yandex_iam_service_account.app["web"].id }
+        Action    = "s3:GetObject"
+        Resource  = "arn:aws:s3:::${yandex_storage_bucket.notes.bucket}/pdf/*"
+      }
+    ]
+  })
+}
+
+resource "yandex_storage_bucket_iam_binding" "web" {
+  bucket     = yandex_storage_bucket.notes.bucket
+  role       = "storage.viewer"
+  members    = ["serviceAccount:${yandex_iam_service_account.app["web"].id}"]
+  depends_on = [yandex_storage_bucket_policy.notes]
+}
+
 resource "yandex_resourcemanager_folder_iam_member" "worker" {
   for_each  = toset(["ai.speechkit-stt.user", "ai.languageModels.user"])
   folder_id = var.folder_id

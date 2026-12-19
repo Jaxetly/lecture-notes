@@ -1,0 +1,25 @@
+<form method="post" action="/jobs" novalidate>
+  {{if .Message}}<div class="alert alert-danger" role="alert">{{.Message}}</div>{{end}}
+
+  <div class="mb-3">
+    <label for="title" class="form-label">Название лекции</label>
+    <input id="title" name="title" type="text" value="{{.Title}}" required
+      class="form-control{{if .TitleError}} is-invalid{{end}}"
+      {{if .TitleError}}aria-invalid="true" aria-describedby="title-error" autofocus{{end}}>
+    {{if .TitleError}}<div class="invalid-feedback" id="title-error" role="alert">{{.TitleError}}</div>{{end}}
+  </div>
+
+  <div class="mb-4">
+    <label for="url" class="form-label">Ссылка на видео</label>
+    <input id="url" name="url" type="text" value="{{.URL}}" required
+      class="form-control{{if .URLError}} is-invalid{{end}}"
+      inputmode="url" spellcheck="false" autocapitalize="off"
+      aria-describedby="{{if .URLError}}url-error {{end}}format"
+      {{if .URLError}}aria-invalid="true" {{if not .TitleError}}autofocus{{end}}{{end}}>
+    {{if .URLError}}<div class="invalid-feedback" id="url-error" role="alert">{{.URLError}}</div>{{end}}
+    <div id="format" class="form-text">Публичная ссылка на MP4 с Яндекс Диска</div>
+  </div>
+
+  <button type="submit" class="btn btn-success">Создать конспект</button>
+  <p class="form-text mt-2">Название, ссылка и PDF видны всем пользователям.</p>
+</form>

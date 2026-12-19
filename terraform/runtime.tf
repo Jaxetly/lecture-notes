@@ -60,7 +60,7 @@ resource "yandex_serverless_container" "app" {
   depends_on = [
     terraform_data.image, yandex_container_registry_iam_binding.pull,
     yandex_ydb_table.notes, yandex_ydb_database_iam_binding.runtime,
-    yandex_storage_bucket_iam_binding.worker
+    yandex_storage_bucket_iam_binding.worker, yandex_storage_bucket_iam_binding.web
   ]
 }
 
@@ -94,10 +94,19 @@ resource "yandex_api_gateway" "notes" {
     openapi = "3.0.0"
     info    = { title = "Генератор конспектов лекций", version = "1.0" }
     paths = {
-      for path, operation in { "/" = "home", "/healthz" = "health" } : path => {
-        get = {
+      for path, methods in {
+        "/"              = { get = "home" }
+        "/healthz"       = { get = "health" }
+        "/static/{file}" = { get = "staticFile" }
+        "/jobs"          = { get = "history", post = "createJob" }
+        "/jobs/{id}/pdf" = { get = "downloadPDF" }
+        } : path => {
+        for verb, operation in methods : verb => {
           operationId = operation
-          responses   = { "200" = { description = "OK" } }
+          parameters = [for name in ["file", "id"] : {
+            name = name, in = "path", required = true, schema = { type = "string" }
+          } if strcontains(path, "{${name}}")]
+          responses = verb == "post" ? { "303" = { description = "See Other" } } : { "200" = { description = "OK" } }
           x-yc-apigateway-integration = {
             type               = "serverless_containers"
             container_id       = yandex_serverless_container.app["web"].id

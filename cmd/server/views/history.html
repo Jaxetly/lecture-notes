@@ -1,0 +1,44 @@
+<div class="mb-3">
+  <a class="btn btn-outline-secondary btn-sm" href="/jobs">Обновить</a>
+</div>
+{{if .Message}}
+  <div class="alert alert-danger" role="alert">{{.Message}}</div>
+{{else if not .Jobs}}
+  <p class="text-body-secondary">Задач пока нет.</p>
+{{else}}
+  <table class="table table-borderless align-middle">
+    <caption class="visually-hidden">Все задачи по дате создания, сначала новые</caption>
+    <thead class="table-light">
+      <tr class="d-none d-md-table-row">
+        <th scope="col" class="col-6 fw-semibold">Лекция</th>
+        <th scope="col" class="col-3 fw-semibold">Создано</th>
+        <th scope="col" class="col-3 fw-semibold">Статус</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Jobs}}
+        <tr class="job border-bottom d-block d-md-table-row py-2">
+          <td class="d-block d-md-table-cell text-break py-md-3">
+            <div class="fw-medium">{{.Title}}</div>
+            <div class="small">{{if diskLink .URL}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.URL}}</a>{{else}}{{.URL}}{{end}}</div>
+            <div class="small text-body-secondary mt-1">ID {{.ID}}</div>
+          </td>
+          <td class="d-block d-md-table-cell small text-body-secondary">
+            <time class="text-nowrap" datetime="{{iso .Created}}">{{date .Created}} МСК</time>
+          </td>
+          <td class="d-block d-md-table-cell">
+            {{if failed .Status}}
+              <div class="text-danger">{{.Status}}</div>
+              <div class="small">{{.Reason}}</div>
+            {{else if success .Status}}
+              <div class="text-success">{{.Status}}</div>
+              <a class="small" href="/jobs/{{.ID}}/pdf" download>Скачать PDF</a>
+            {{else}}
+              {{.Status}}
+            {{end}}
+          </td>
+        </tr>
+      {{end}}
+    </tbody>
+  </table>
+{{end}}
