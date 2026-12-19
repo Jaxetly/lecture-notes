@@ -60,7 +60,10 @@ func diskGet(ctx context.Context, address string) (*http.Response, error) {
 	}}
 	res, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("не удалось получить ответ Диска с %s", req.URL.Hostname())
+		if errors.Is(err, ErrUnavailable) {
+			return nil, ErrUnavailable
+		}
+		return nil, &ServiceError{Host: req.URL.Hostname()}
 	}
 	if res.StatusCode == 200 {
 		return res, nil
@@ -72,7 +75,7 @@ func diskGet(ctx context.Context, address string) (*http.Response, error) {
 	case 403, 404, 410:
 		return nil, ErrUnavailable
 	default:
-		return nil, fmt.Errorf("Яндекс Диск вернул HTTP %d", res.StatusCode)
+		return nil, &ServiceError{Host: "Яндекс Диск", Code: res.StatusCode}
 	}
 }
 
@@ -93,30 +96,60 @@ func (d diskFile) validate() error {
 	return nil
 }
 
-func Download(ctx context.Context, link string, w io.Writer) error {
+type videoStream struct {
+	io.ReadCloser
+	size int64
+}
+
+func openVideo(ctx context.Context, link string) (*videoStream, error) {
 	if !validLink(link) {
-		return ErrLink
+		return nil, ErrLink
 	}
 	meta, err := diskGet(ctx, "https://cloud-api.yandex.net/v1/disk/public/resources?public_key="+url.QueryEscape(link))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer meta.Body.Close()
 	var d diskFile
 	if json.NewDecoder(io.LimitReader(meta.Body, 1<<20)).Decode(&d) != nil {
-		return errors.New("ошибка чтения метаданных Яндекс Диска")
+		return nil, errors.New("ошибка чтения метаданных Яндекс Диска")
 	}
 	if err = d.validate(); err != nil {
-		return err
+		return nil, err
 	}
 	res, err := diskGet(ctx, d.File)
 	if err != nil {
+		return nil, err
+	}
+	if res.ContentLength >= 0 && res.ContentLength != d.Size {
+		res.Body.Close()
+		return nil, errors.New("размер видео не совпал с метаданными Диска")
+	}
+	return &videoStream{res.Body, d.Size}, nil
+}
+
+func Download(ctx context.Context, link string, w io.Writer) error {
+	stream, err := openVideo(ctx, link)
+	if err != nil {
 		return err
 	}
-	defer res.Body.Close()
-	n, err := io.Copy(w, io.LimitReader(res.Body, d.Size+1))
-	if err != nil || n != d.Size {
+	defer stream.Close()
+	n, err := io.Copy(w, io.LimitReader(stream, stream.size+1))
+	if err != nil || n != stream.size {
 		return errors.New("размер видео не совпал с метаданными Диска")
+	}
+	return nil
+}
+
+// UploadVideo передаёт ответ Диска в бакет потоком, не занимая /tmp контейнера.
+func (c Cloud) UploadVideo(ctx context.Context, link, key string) error {
+	stream, err := openVideo(ctx, link)
+	if err != nil {
+		return err
+	}
+	defer stream.Close()
+	if err = c.Put(ctx, key, "video/mp4", stream); err != nil {
+		return fmt.Errorf("загрузка видео: %w", err)
 	}
 	return nil
 }

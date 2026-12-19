@@ -11,6 +11,8 @@ import (
 	"strings"
 )
 
+var ErrNoSpeech = errors.New("в аудиозаписи не удалось распознать речь")
+
 const speechAPI = "https://stt.api.cloud.yandex.net/stt/v3/"
 
 func (c Cloud) Recognize(ctx context.Context, key string) (string, error) {
@@ -102,7 +104,7 @@ func parseTranscript(r io.Reader) (string, error) {
 		}
 	}
 	if len(lines) == 0 {
-		return "", errors.New("в аудиозаписи не удалось распознать речь")
+		return "", ErrNoSpeech
 	}
 	return strings.Join(lines, "\n"), nil
 }

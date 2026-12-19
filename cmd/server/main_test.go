@@ -25,7 +25,7 @@ func TestRoutes(t *testing.T) {
 	} {
 		t.Run(tc.mode+" "+tc.method+" "+tc.path, func(t *testing.T) {
 			calls := 0
-			handler := routes(tc.mode, func(context.Context) (uint64, error) { calls++; return 1, nil })
+			handler := routes(tc.mode, func(context.Context) error { calls++; return nil })
 			w := httptest.NewRecorder()
 			handler.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
 			if w.Code != tc.status || calls != tc.reads {
@@ -36,7 +36,7 @@ func TestRoutes(t *testing.T) {
 }
 
 func TestUnavailableDatabase(t *testing.T) {
-	handler := routes("web", func(context.Context) (uint64, error) { return 0, errors.New("internal details") })
+	handler := routes("web", func(context.Context) error { return errors.New("internal details") })
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 	if w.Code != 503 || strings.Contains(w.Body.String(), "internal details") {

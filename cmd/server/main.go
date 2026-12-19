@@ -9,11 +9,12 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"regexp"
 	"time"
 
+	"lecture-notes/internal/jobs"
+	"lecture-notes/internal/lecture"
+
 	"github.com/ydb-platform/ydb-go-sdk/v3"
-	"github.com/ydb-platform/ydb-go-sdk/v3/query"
 	yc "github.com/ydb-platform/ydb-go-yc-metadata"
 )
 
@@ -29,9 +30,6 @@ func run() error {
 		return errors.New("неизвестный режим MODE")
 	}
 	prefix := os.Getenv("TABLE_PREFIX")
-	if !regexp.MustCompile("^[a-z][a-z0-9-]{0,20}[a-z0-9]$").MatchString(prefix) {
-		return errors.New("некорректный префикс таблиц")
-	}
 	if mode == "worker" {
 		for _, tool := range []string{"ffmpeg", "ffprobe"} {
 			if _, err := exec.LookPath(tool); err != nil {
@@ -44,53 +42,57 @@ func run() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	db, err := ydb.Open(ctx, os.Getenv("YDB_ENDPOINT"), yc.WithInternalCA(), yc.WithCredentials())
+	creds := yc.NewInstanceServiceAccount()
+	db, err := ydb.Open(ctx, os.Getenv("YDB_ENDPOINT"), yc.WithInternalCA(), ydb.WithCredentials(creds))
 	if err != nil {
 		return errors.New("не удалось открыть YDB")
 	}
 	defer db.Close(context.Background())
+
+	store, err := jobs.NewStore(db, prefix)
+	if err != nil {
+		return err
+	}
+	handle := store.Health
+	if mode == "worker" {
+		c := lecture.Cloud{Folder: os.Getenv("FOLDER_ID"), Bucket: os.Getenv("BUCKET")}
+		if c.Folder == "" || c.Bucket == "" {
+			return errors.New("не заданы FOLDER_ID и BUCKET")
+		}
+		handle = func(ctx context.Context) error {
+			cloud := c
+			token, err := creds.Token(ctx)
+			if err != nil {
+				return err
+			}
+			cloud.Token = token
+			w := jobs.Worker{Store: store, Pipeline: jobs.CloudPipeline{Cloud: cloud, VideoDir: os.Getenv("VIDEO_DIR")}}
+			return w.Tick(ctx)
+		}
+	}
 	s := &http.Server{
 		Addr: ":" + os.Getenv("PORT"), ReadHeaderTimeout: 5 * time.Second,
-		Handler: routes(mode, func(ctx context.Context) (uint64, error) {
-			return available(ctx, db, prefix, mode)
-		}),
+		Handler: routes(mode, handle),
 	}
 	return s.ListenAndServe()
 }
 
-// Для проверки доступа читаем максимум две строки. Владение задачами не меняется.
-func available(ctx context.Context, db *ydb.Driver, prefix, mode string) (uint64, error) {
-	sql := "SELECT COUNT(*) FROM (SELECT id FROM `" + prefix + "-jobs` LIMIT 1);"
-	if mode == "worker" {
-		sql = "SELECT COUNT(*) FROM (SELECT job_id FROM `" + prefix + "-queue` WHERE ready_at <= CurrentUtcTimestamp() LIMIT 2);"
-	}
-	row, err := db.Query().QueryRow(ctx, sql, query.WithTxControl(query.SnapshotReadOnlyTxControl()))
-	if err != nil {
-		return 0, err
-	}
-	var count uint64
-	if err = row.Scan(&count); err != nil {
-		return 0, err
-	}
-	return count, nil
-}
-
-type probe func(context.Context) (uint64, error)
-
-func routes(mode string, read probe) http.Handler {
+func routes(mode string, handle func(context.Context) error) http.Handler {
 	mux := http.NewServeMux()
+	timeout := 10 * time.Second
+	if mode == "worker" {
+		timeout = 210 * time.Second
+	}
 	check := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(r.Context(), timeout)
 		defer cancel()
-		count, err := read(ctx)
-		if err != nil {
-			log.Printf("YDB: %T, transport=%t, timeout=%t", err, ydb.IsTransportError(err), errors.Is(err, context.DeadlineExceeded))
-			http.Error(w, "База данных временно недоступна", http.StatusServiceUnavailable)
+		if err := handle(ctx); err != nil {
+			log.Printf("Ошибка запроса %T, transport=%t, timeout=%t", err, ydb.IsTransportError(err), errors.Is(err, context.DeadlineExceeded))
+			http.Error(w, "Сервис временно недоступен", http.StatusServiceUnavailable)
 			return
 		}
 		if mode == "worker" {
-			log.Printf("Очередь проверена, доступно задач в выборке: %d", count)
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
