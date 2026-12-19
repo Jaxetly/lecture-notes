@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode"
 
@@ -26,6 +27,22 @@ func printable(text string) string {
 		return r
 	}, text)
 	return strings.Join(strings.Fields(text), " ")
+}
+
+// В PDF нет движка TeX. Оставляем короткие формулы в линейной записи.
+// Пробел перед закрывающим знаком исключает обычные цены вроде «$5 и $7».
+var inlineMath = regexp.MustCompile(`\$[^$\s](?:[^$]*[^$\s])?\$`)
+var mathText = strings.NewReplacer(
+	`\mathbb{R}`, "R", `\ldots`, "...", `\cdots`, "...",
+	`\times`, "×", `\cdot`, "·", `\leq`, "≤", `\geq`, "≥", `\neq`, "≠",
+)
+
+func noteLine(line string) string {
+	line = strings.ReplaceAll(line, "**", "")
+	line = inlineMath.ReplaceAllStringFunc(line, func(formula string) string {
+		return mathText.Replace(formula[1 : len(formula)-1])
+	})
+	return printable(line)
 }
 
 func PDF(title, notes string) ([]byte, error) {
@@ -89,7 +106,7 @@ func PDF(title, notes string) ([]byte, error) {
 	first := true
 	heading := 0
 	for _, s := range strings.Split(notes, "\n") {
-		s = printable(strings.ReplaceAll(s, "**", ""))
+		s = noteLine(s)
 		if s == "" {
 			continue
 		}
