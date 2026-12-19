@@ -1,0 +1,13 @@
+.DS_Store
+.env
+.env.*
+.local/
+bin/
+output/
+tmp/
+.terraform/
+*.tfstate*
+*.tfvars
+*.tfvars.json
+*.tfplan
+crash*.log
