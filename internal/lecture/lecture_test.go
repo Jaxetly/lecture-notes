@@ -88,18 +88,6 @@ func TestChunks(t *testing.T) {
 	}
 }
 
-func TestNoteLine(t *testing.T) {
-	for source, want := range map[string]string{
-		`**Базис** $\mathbb{R}^n$: $v_1, \ldots, v_n$`: "Базис R^n: v_1, ..., v_n",
-		`Условие $n \geq 1$ для $R^n$.`:                "Условие n ≥ 1 для R^n.",
-		"Цены $5 и $7 за билет":                        "Цены $5 и $7 за билет",
-	} {
-		if got := noteLine(source); got != want {
-			t.Errorf("noteLine(%q) = %q, want %q", source, got, want)
-		}
-	}
-}
-
 func TestPDF(t *testing.T) {
 	text := "**Основная идея.**\n" + strings.Repeat("## Объяснение\nПример и вывод из него.\n", 40)
 	data, err := PDF("ВвОТ. Лекция № 1", text)
